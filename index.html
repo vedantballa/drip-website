@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DRIP | The Future of Smart Hydration</title>
+    
+    <!-- Premium Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ==========================================================================
+           1. SYSTEM DESIGN VARIABLES & RESET
+           ========================================================================== */
+        :root {
+            --bg-color: #030303;
+            --surface-color: rgba(20, 20, 22, 0.4);
+            --surface-blur: blur(24px);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f4f4f5;
+            --text-muted: #88888e;
+            --accent-purple: #a855f7;
+            --accent-glow: rgba(168, 85, 247, 0.4);
+            --font-main: 'Inter', sans-serif;
+            --font-display: 'Space Grotesk', sans-serif;
+            --transition-smooth: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        * {
+            margin: 0; padding: 0; box-sizing: border-box; cursor: none;
+        }
+
+        html, body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: var(--font-main);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        ::-webkit-scrollbar { display: none; }
+        body { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* ==========================================================================
+           2. CINEMATIC CURSOR & FLOATING UI
+           ========================================================================== */
+        .cursor {
+            position: fixed; top: 0; left: 0; width: 6px; height: 6px;
+            background-color: #fff; border-radius: 50%; pointer-events: none;
+            z-index: 10000; transform: translate(-50%, -50%);
+            transition: width 0.3s ease, height 0.3s ease, background-color 0.3s ease;
+        }
+
+        .cursor-follower {
+            position: fixed; top: 0; left: 0; width: 44px; height: 44px;
+            border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 50%;
+            pointer-events: none; z-index: 9999; transform: translate(-50%, -50%);
+            transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
+                        height 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
+                        border-color 0.3s ease, background-color 0.3s ease;
+        }
+
+        .cursor.active { width: 4px; height: 4px; opacity: 0; }
+        .cursor-follower.active {
+            width: 80px; height: 80px; border-color: rgba(255, 255, 255, 0.1);
+            background-color: rgba(255, 255, 255, 0.05); backdrop-filter: blur(4px);
+        }
+
+        .cursor-label {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 0.65rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase;
+            color: #fff; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; white-space: nowrap;
+        }
+
+        .cursor-follower.active .cursor-label { opacity: 1; }
+
+        .ui-controls {
+            position: fixed; bottom: 3rem; right: 4rem; display: flex; gap: 1rem; z-index: 100;
+        }
+
+        .ui-btn {
+            background: var(--surface-color); backdrop-filter: var(--surface-blur);
+            border: 1px solid var(--border-color); color: var(--text-primary);
+            padding: 0.8rem 1.4rem; border-radius: 40px; font-size: 0.7rem;
+            text-transform: uppercase; letter-spacing: 0.15em; font-weight: 600;
+            transition: var(--transition-smooth); display: flex; align-items: center; gap: 0.6rem;
+        }
+
+        .ui-btn:hover { background: #fff; color: #000; box-shadow: 0 0 20px rgba(255, 255, 255, 0.15); }
+        .ui-indicator {
+            width: 6px; height: 6px; border-radius: 50%; background: var(--accent-purple);
+            box-shadow: 0 0 10px var(--accent-glow); transition: background 0.3s ease;
+        }
+
+        /* ==========================================================================
+           3. LOADER & NAVIGATION
+           ========================================================================== */
+        .loader {
+            position: fixed; inset: 0; background-color: var(--bg-color); z-index: 9000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+
+        .loader-brand {
+            font-family: var(--font-display); font-size: clamp(2rem, 5vw, 4rem);
+            font-weight: 700; letter-spacing: 0.4em; text-indent: 0.4em; margin-bottom: 25px;
+            background: linear-gradient(180deg, #ffffff 0%, #666666 100%);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .loader-progress { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.2em; color: var(--text-muted); }
+        .loader-bar-container { width: 180px; height: 2px; background: rgba(255, 255, 255, 0.08); margin-top: 20px; position: relative; overflow: hidden; border-radius: 2px; }
+        .loader-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #ffffff, var(--accent-purple)); box-shadow: 0 0 10px var(--accent-glow); }
+
+        nav {
+            position: fixed; top: 0; width: 100%; padding: 2rem 4rem; display: flex;
+            align-items: center; z-index: 100;
+            mix-blend-mode: difference; transition: padding 0.4s ease;
+        }
+
+        /* Two equal side zones + a fixed-width centered brand: the brand is a real
+           flex item (not absolutely positioned), so the side zones can never ride
+           over it — they simply shrink/push away from center as needed. */
+        .nav-zone { flex: 1 1 0; display: flex; align-items: center; min-width: 0; }
+        .nav-zone-left { justify-content: flex-start; }
+        .nav-zone-right { justify-content: flex-end; gap: 2rem; }
+
+        .nav-brand {
+            font-family: var(--font-display); font-size: 1.6rem; font-weight: 700;
+            letter-spacing: 0.25em; color: #fff; text-decoration: none;
+            flex: 0 0 auto; white-space: nowrap; padding: 0 1.5rem;
+        }
+
+        .nav-links { display: flex; gap: 2.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.15em; font-weight: 500; white-space: nowrap; }
+        .nav-links a { color: #fff; text-decoration: none; opacity: 0.6; transition: opacity 0.3s ease; position: relative; }
+        .nav-links a:hover { opacity: 1; }
+        .nav-links a::after { content: ''; position: absolute; bottom: -4px; left: 0; width: 0%; height: 1px; background-color: var(--accent-purple); transition: width 0.3s ease; }
+        .nav-links a:hover::after { width: 100%; }
+
+        .btn-reserve {
+            background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff; padding: 0.8rem 1.8rem; border-radius: 40px; font-size: 0.75rem;
+            text-transform: uppercase; letter-spacing: 0.15em; font-weight: 600;
+            backdrop-filter: blur(8px); transition: var(--transition-smooth);
+        }
+        .btn-reserve:hover { background: #fff; color: #000; border-color: #fff; box-shadow: 0 0 20px rgba(255, 255, 255, 0.3); }
+
+        .scroll-progress-line {
+            position: fixed; top: 0; left: 0; height: 2px; z-index: 101; width: 0%;
+            background: linear-gradient(90deg, #ffffff, var(--accent-purple)); transition: opacity 0.3s ease;
+        }
+
+        /* ==========================================================================
+           4. LAYOUT & WEBGL CONTAINER
+           ========================================================================== */
+        #webgl-container {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 1; pointer-events: none;
+        }
+        #webgl-container.interactive-mode { pointer-events: auto; }
+
+        .main-wrapper { position: relative; z-index: 10; }
+        
+        .section {
+            min-height: 100vh; width: 100%; display: flex; align-items: center;
+            padding: 0 10vw; position: relative; pointer-events: none;
+        }
+        .section * { pointer-events: auto; }
+
+        /* ==========================================================================
+           5. PREMIUM TYPOGRAPHY & UI COMPONENTS
+           ========================================================================== */
+        .text-content { max-width: 540px; opacity: 0; transform: translateY(40px); }
+        
+        h1 { font-family: var(--font-display); font-size: clamp(3.5rem, 6.5vw, 6.5rem); line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1.2rem; }
+        h2 { font-family: var(--font-display); font-size: clamp(2.5rem, 5vw, 5rem); line-height: 1.08; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 1rem; }
+        .subtitle-grey { color: var(--text-muted); font-weight: 400; }
+        p { font-size: 1.05rem; line-height: 1.65; color: #a1a1aa; font-weight: 400; }
+        
+        .label { text-transform: uppercase; letter-spacing: 0.25em; color: var(--accent-purple); font-size: 0.8rem; font-weight: 600; margin-bottom: 0.8rem; display: inline-block; }
+
+        .bg-text {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-family: var(--font-display); font-size: 30vw; font-weight: 800;
+            color: rgba(255, 255, 255, 0.018); pointer-events: none; z-index: -1;
+            letter-spacing: -0.05em; user-select: none; white-space: nowrap;
+        }
+
+        .align-left { justify-content: flex-start; text-align: left; }
+        .align-right { justify-content: flex-end; text-align: right; }
+        .align-center { justify-content: center; text-align: center; }
+
+        /* Premium Glass Panels */
+        .glass-panel {
+            background: var(--surface-color); border: 1px solid var(--border-color);
+            backdrop-filter: var(--surface-blur); border-radius: 16px; padding: 2.5rem; margin-top: 2rem;
+        }
+
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+        .stat-item { border-left: 1px solid var(--border-color); padding-left: 1.5rem; text-align: left; }
+        .stat-number { font-family: var(--font-display); font-size: 3.5rem; font-weight: 700; color: #fff; line-height: 1; background: linear-gradient(180deg, #ffffff 0%, var(--accent-purple) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .stat-unit { font-size: 1.2rem; color: var(--text-muted); font-weight: 400; -webkit-text-fill-color: var(--text-muted); }
+        .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.15em; color: #888; margin-top: 0.5rem; font-weight: 600; }
+
+        /* Exploded View Tech Labels */
+        .tech-label {
+            position: absolute; padding: 1rem 1.5rem; background: rgba(10, 10, 12, 0.7);
+            border: 1px solid var(--border-color); backdrop-filter: blur(12px);
+            border-radius: 8px; font-family: var(--font-display); font-size: 0.85rem;
+            letter-spacing: 0.1em; color: #fff; opacity: 0; transition: opacity 0.5s ease;
+        }
+        .tech-label::before { content: ''; position: absolute; width: 60px; height: 1px; background: var(--accent-purple); top: 50%; }
+        .tl-left { right: 55vw; text-align: right; }
+        .tl-left::before { left: 100%; }
+        .tl-right { left: 55vw; text-align: left; }
+        .tl-right::before { right: 100%; }
+
+        /* ==========================================================================
+           PREMIUM SPLIT-SCREEN CONFIGURATOR
+           ========================================================================== */
+        .configurator-section {
+            padding: 0 8vw; display: block;
+        }
+        .config-grid {
+            width: 100%; display: grid;
+            grid-template-columns: 44% 56%;
+            grid-template-areas: "left right" "status right";
+            column-gap: 3vw; align-items: center;
+        }
+        .config-left { grid-area: left; max-width: 480px; }
+        .config-right { grid-area: right; position: relative; height: 74vh; min-height: 480px; }
+        .config-status-area { grid-area: status; margin-top: 1.6rem; }
+
+        .config-subtitle { margin-bottom: 2.2rem; max-width: 400px; }
+
+        .finish-list { display: flex; flex-direction: column; gap: 0.9rem; }
+
+        .finish-option {
+            display: flex; align-items: center; gap: 1.3rem; padding: 1.1rem 1.3rem;
+            border: 1px solid var(--border-color); border-radius: 16px; cursor: pointer;
+            background: rgba(255, 255, 255, 0.015); backdrop-filter: blur(6px);
+            transition: var(--transition-smooth); position: relative;
+            opacity: 0; transform: translateY(18px);
+        }
+        .finish-option:hover { border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.04); transform: translateY(0) translateX(4px); }
+        .finish-option.active {
+            border-color: rgba(168, 85, 247, 0.5);
+            background: linear-gradient(120deg, rgba(168, 85, 247, 0.14), rgba(255, 255, 255, 0.02));
+            box-shadow: 0 0 30px rgba(168, 85, 247, 0.12), inset 0 0 0 1px rgba(168, 85, 247, 0.08);
+        }
+        .finish-option.active:hover { transform: translateY(0); }
+
+        .finish-swatch {
+            width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
+            border: 2px solid rgba(255, 255, 255, 0.18);
+            box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.18), inset 0 -4px 8px rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.3);
+            transition: var(--transition-smooth); position: relative; overflow: hidden;
+        }
+        .finish-option.active .finish-swatch { border-color: rgba(255, 255, 255, 0.6); transform: scale(1.06); }
+        .finish-swatch.custom-swatch {
+            background: conic-gradient(from 180deg, #a855f7, #f472b6, #38bdf8, #a855f7);
+        }
+
+        .finish-info { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
+        .finish-name { font-family: var(--font-display); font-size: 0.95rem; font-weight: 600; letter-spacing: 0.08em; color: #fff; text-transform: uppercase; }
+        .finish-desc { font-size: 0.8rem; color: var(--text-muted); font-weight: 400; }
+
+        .finish-indicator {
+            width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0;
+            border: 1.5px solid rgba(255, 255, 255, 0.25); position: relative; transition: var(--transition-smooth);
+        }
+        .finish-indicator::after {
+            content: ''; position: absolute; inset: 4px; border-radius: 50%;
+            background: var(--accent-purple); transform: scale(0);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .finish-option.active .finish-indicator { border-color: var(--accent-purple); }
+        .finish-option.active .finish-indicator::after { transform: scale(1); }
+
+        .config-status-area {
+            display: flex; align-items: center; gap: 1rem; opacity: 0.85;
+            font-family: var(--font-display); letter-spacing: 0.12em; font-size: 0.8rem;
+        }
+        .status-label { color: var(--text-muted); text-transform: uppercase; font-size: 0.7rem; }
+        .status-current { color: #fff; font-weight: 600; }
+        .status-arrow { color: var(--accent-purple); font-size: 0.9rem; opacity: 0; transition: opacity 0.4s ease; }
+        .status-arrow.show { opacity: 1; }
+        .status-new { color: var(--accent-purple); font-weight: 600; opacity: 0; transition: opacity 0.4s ease; }
+        .status-new.show { opacity: 1; }
+
+        /* Right side visual staging (frames the fixed three.js canvas beneath) */
+        .config-right { display: flex; align-items: center; justify-content: center; touch-action: none; }
+        .stage-glow {
+            position: absolute; width: min(46vw, 640px); height: min(46vw, 640px);
+            background: radial-gradient(circle, rgba(168, 85, 247, 0.16) 0%, rgba(168, 85, 247, 0.04) 45%, transparent 72%);
+            filter: blur(10px); border-radius: 50%; opacity: 0; transition: opacity 1.2s ease; pointer-events: none;
+        }
+        .stage-ring {
+            position: absolute; width: min(30vw, 420px); height: min(30vw, 420px);
+            border: 1px solid rgba(255, 255, 255, 0.055); border-radius: 50%; opacity: 0;
+            transition: opacity 1.2s ease, transform 1.2s ease; pointer-events: none;
+        }
+        .stage-ring.ring-outer { width: min(38vw, 520px); height: min(38vw, 520px); border-color: rgba(255, 255, 255, 0.035); }
+        .stage-hint {
+            position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%);
+            font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.25em;
+            color: var(--text-muted); opacity: 0; transition: opacity 0.5s ease; white-space: nowrap;
+            display: flex; align-items: center; gap: 0.6rem;
+        }
+        .stage-hint .hint-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent-purple); }
+        .config-right.stage-active .stage-hint { opacity: 0.7; }
+        .config-right.dragging .stage-hint { opacity: 1; }
+        .config-right.stage-active .stage-glow { opacity: 1; }
+        .config-right.stage-active .stage-ring { opacity: 1; }
+        .config-right.dragging .stage-ring { transform: scale(1.03); }
+
+        #customColorInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+        /* Interactive FAQ */
+        .faq-item { border-bottom: 1px solid var(--border-color); padding: 1.5rem 0; cursor: pointer; transition: var(--transition-smooth); }
+        .faq-question { font-family: var(--font-display); font-size: 1.15rem; font-weight: 500; display: flex; justify-content: space-between; align-items: center; color: #fff; }
+        .faq-icon { color: var(--accent-purple); font-size: 1.5rem; font-weight: 300; transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        .faq-answer { max-height: 0; overflow: hidden; transition: max-height 0.5s ease, margin-top 0.5s ease; color: var(--text-muted); font-size: 1rem; line-height: 1.6; }
+        .faq-item.active .faq-answer { max-height: 200px; margin-top: 1rem; }
+        .faq-item.active .faq-icon { transform: rotate(45deg); color: #fff; }
+
+        /* Scroll Indicator */
+        .scroll-indicator { position: absolute; bottom: 3rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.8rem; opacity: 0.7; }
+        .scroll-indicator span { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.25em; color: var(--text-muted); }
+        .mouse-icon { width: 22px; height: 36px; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 20px; position: relative; }
+        .mouse-wheel { width: 4px; height: 8px; background: #fff; border-radius: 2px; position: absolute; top: 6px; left: 50%; transform: translateX(-50%); animation: scrollWheel 2s infinite ease-in-out; }
+        @keyframes scrollWheel { 0% { transform: translate(-50%, 0); opacity: 1; } 80% { transform: translate(-50%, 14px); opacity: 0; } 100% { transform: translate(-50%, 0); opacity: 0; } }
+
+        /* Footer */
+        footer {
+            padding: 6rem 10vw 3rem; background: #000; border-top: 1px solid var(--border-color);
+            display: flex; flex-direction: column; gap: 4rem; z-index: 10; position: relative;
+        }
+        .footer-top { display: flex; justify-content: space-between; align-items: flex-start; }
+        .footer-brand { font-family: var(--font-display); font-size: 4rem; font-weight: 700; letter-spacing: 0.1em; background: linear-gradient(180deg, #ffffff 0%, #666666 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .footer-links { display: flex; gap: 5rem; }
+        .footer-col h4 { color: #fff; font-size: 0.85rem; letter-spacing: 0.15em; margin-bottom: 1.5rem; text-transform: uppercase; }
+        .footer-col a { display: block; color: var(--text-muted); text-decoration: none; margin-bottom: 0.8rem; font-size: 0.9rem; transition: color 0.3s; }
+        .footer-col a:hover { color: var(--accent-purple); }
+        .footer-bottom { display: flex; justify-content: space-between; border-top: 1px solid var(--border-color); padding-top: 2rem; color: #666; font-size: 0.8rem; }
+
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            nav { padding: 1.5rem 2rem; } .nav-links { display: none; }
+            .section { padding: 0 6vw; } .ui-controls { bottom: 2rem; right: 2rem; }
+            .configurator-section { padding: 0 6vw; }
+            .config-grid { grid-template-columns: 42% 58%; column-gap: 2rem; }
+        }
+        @media (max-width: 768px) {
+            .cursor, .cursor-follower { display: none !important; } * { cursor: auto !important; }
+            h1 { font-size: 11vw; } h2 { font-size: 9vw; }
+            .align-right, .align-left { justify-content: center; text-align: left; }
+            .stat-grid { grid-template-columns: 1fr; gap: 1.5rem; }
+            .tech-label { position: relative; left: 0 !important; right: 0 !important; margin-bottom: 1rem; opacity: 1; text-align: left; top: auto !important; background: transparent; border: none; padding: 0; }
+            .tech-label::before { display: none; }
+            .footer-top { flex-direction: column; gap: 3rem; } .footer-links { flex-direction: column; gap: 2.5rem; }
+
+            /* Intentional mobile configurator layout:
+               heading + finish options -> large bottle preview -> selected finish info */
+            .configurator-section { padding: 4rem 6vw; min-height: auto; }
+            .config-grid {
+                grid-template-columns: 1fr;
+                grid-template-areas: "left" "right" "status";
+                row-gap: 2rem;
+            }
+            .config-left { max-width: 100%; }
+            .config-right { height: 58vh; min-height: 360px; order: 2; }
+            .config-status-area { justify-content: center; }
+            .finish-option { padding: 0.9rem 1rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- CUSTOM CURSOR -->
+    <div class="cursor"></div>
+    <div class="cursor-follower"><span class="cursor-label"></span></div>
+
+    <!-- UI CONTROLS -->
+    <div class="ui-controls">
+        <button class="ui-btn interactive" id="interactiveToggle" data-label="EXPLORE">
+            <div class="ui-indicator"></div> <span id="interactiveText">3D INSPECT</span>
+        </button>
+    </div>
+
+    <!-- SCROLL PROGRESS -->
+    <div class="scroll-progress-line"></div>
+
+    <!-- CINEMATIC LOADER -->
+    <div class="loader">
+        <div class="loader-brand">DRIP</div>
+        <div class="loader-progress">0%</div>
+        <div class="loader-bar-container"><div class="loader-bar"></div></div>
+    </div>
+
+    <!-- GLASS NAVIGATION -->
+    <nav>
+        <div class="nav-zone nav-zone-left">
+            <div class="nav-links">
+                <a href="#scene-2" class="interactive" data-label="VIEW">Design</a>
+                <a href="#scene-4" class="interactive" data-label="SPECS">Engineering</a>
+            </div>
+        </div>
+        <a href="#" class="nav-brand interactive" data-label="HOME">DRIP</a>
+        <div class="nav-zone nav-zone-right">
+            <div class="nav-links">
+                <a href="#scene-5" class="interactive" data-label="TECH">Technology</a>
+                <a href="#scene-7" class="interactive" data-label="CUSTOMIZE">Configurator</a>
+            </div>
+            <button class="btn-reserve interactive" data-label="ORDER">Pre-Order</button>
+        </div>
+    </nav>
+
+    <!-- WEBGL CANVAS -->
+    <div id="webgl-container"></div>
+
+    <!-- SCROLL STORYTELLING -->
+    <div class="main-wrapper">
+        
+        <!-- SCENE 1: HERO -->
+        <section class="section align-center" id="scene-1">
+            <div class="bg-text">DRIP</div>
+            <div class="text-content hero-text">
+                <span class="label">Purity Redefined</span>
+                <h1>The Future<br><span class="subtitle-grey">Of Hydration.</span></h1>
+                <p>Advanced purification engineering sealed inside vacuum-insulated aerospace steel. Designed for the modern lifecycle.</p>
+            </div>
+            <div class="scroll-indicator">
+                <div class="mouse-icon"><div class="mouse-wheel"></div></div>
+                <span>Scroll to Explore</span>
+            </div>
+        </section>
+
+        <!-- SCENE 2: ERGONOMICS -->
+        <section class="section align-left" id="scene-2">
+            <div class="bg-text">DESIGN</div>
+            <div class="text-content">
+                <span class="label">Minimalist Engineering</span>
+                <h2>Sleek<br><span class="subtitle-grey">Precision.</span></h2>
+                <p>Form meets absolute function. Seamless matte finish engineered for perfect grip, tactile feedback, and silent placement on any surface.</p>
+            </div>
+        </section>
+
+        <!-- SCENE 3: BUILD QUALITY -->
+        <section class="section align-right" id="scene-3">
+            <div class="text-content" style="text-align: left;">
+                <span class="label">Aerospace Grade</span>
+                <h2>316 Stainless<br><span class="subtitle-grey">Architecture.</span></h2>
+                <div class="glass-panel">
+                    <div class="stat-grid">
+                        <div class="stat-item">
+                            <div class="stat-number">24<span class="stat-unit">hr</span></div>
+                            <div class="stat-label">Cold Retention</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number">600<span class="stat-unit">ml</span></div>
+                            <div class="stat-label">Daily Capacity</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SCENE 4: DECONSTRUCTED / EXPLODED VIEW -->
+        <section class="section align-center" id="scene-4" style="height: 150vh;">
+            <div class="text-content" style="margin-top: -35vh; text-align: center;">
+                <span class="label">Internal Engineering</span>
+                <h2>Deconstructed<br><span class="subtitle-grey">Brilliance.</span></h2>
+            </div>
+            <div class="tech-label tl-left" style="top: 20%;">Smart OLED Touch Interface</div>
+            <div class="tech-label tl-right" style="top: 48%;">265nm UV-C LED Array</div>
+            <div class="tech-label tl-left" style="top: 65%;">Double-Wall Vacuum Core</div>
+            <div class="tech-label tl-right" style="top: 78%;">Acoustic Silicone Base Pad</div>
+        </section>
+
+        <!-- SCENE 5: VERTICAL CAP LIFT & UV PURIFICATION -->
+        <section class="section align-left" id="scene-5">
+            <div class="text-content">
+                <span class="label">Automated Sterilization</span>
+                <h2>UV-C Light<br><span class="subtitle-grey">Purification.</span></h2>
+                <p>As the smart cap unlocks and elevates, powerful 265nm UV-C rings activate, neutralizing bio-contaminants at the molecular level in seconds.</p>
+            </div>
+        </section>
+
+        <!-- SCENE 6: PERFORMANCE METRICS -->
+        <section class="section align-right" id="scene-6">
+            <div class="text-content" style="text-align: left;">
+                <span class="label">Clinical Efficacy</span>
+                <h2>Certified<br><span class="subtitle-grey">Performance.</span></h2>
+                <div class="glass-panel">
+                    <div class="stat-grid">
+                        <div class="stat-item">
+                            <div class="stat-number">99.99<span class="stat-unit">%</span></div>
+                            <div class="stat-label">Bacteria Neutralized</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number">30<span class="stat-unit">d</span></div>
+                            <div class="stat-label">Lithium Battery Life</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SCENE 7: PREMIUM SPLIT-SCREEN CONFIGURATOR -->
+        <section class="section configurator-section" id="scene-7">
+            <div class="config-grid">
+
+                <div class="config-left text-content">
+                    <span class="label">Build Your Drip</span>
+                    <h2>Select Your<br><span class="subtitle-grey">Finish.</span></h2>
+                    <p class="config-subtitle">Choose the finish that matches your style. Every material is rendered in real time on your DRIP.</p>
+
+                    <div class="finish-list">
+                        <div class="finish-option interactive active"
+                             data-name="OBSIDIAN" data-color="#0a0a0b" data-metal="0.8" data-rough="0.42" data-clearcoat="0.3" data-opacity="1.0" data-transmission="0.0" data-key="1.0" data-label="SELECT">
+                            <span class="finish-swatch" style="background:#0a0a0b;"></span>
+                            <span class="finish-info">
+                                <span class="finish-name">Obsidian</span>
+                                <span class="finish-desc">Deep matte black</span>
+                            </span>
+                            <span class="finish-indicator"></span>
+                        </div>
+
+                        <div class="finish-option interactive"
+                             data-name="SILVER" data-color="#d8d8dc" data-metal="0.95" data-rough="0.22" data-clearcoat="0.6" data-opacity="1.0" data-transmission="0.0" data-key="1.15" data-label="SELECT">
+                            <span class="finish-swatch" style="background:#d8d8dc;"></span>
+                            <span class="finish-info">
+                                <span class="finish-name">Silver</span>
+                                <span class="finish-desc">Brushed metallic finish</span>
+                            </span>
+                            <span class="finish-indicator"></span>
+                        </div>
+
+                        <div class="finish-option interactive"
+                             data-name="FROST" data-color="#e9eef2" data-metal="0.12" data-rough="0.12" data-clearcoat="0.85" data-opacity="0.6" data-transmission="0.55" data-key="1.2" data-label="SELECT">
+                            <span class="finish-swatch" style="background:#e9eef2;"></span>
+                            <span class="finish-info">
+                                <span class="finish-name">Frost</span>
+                                <span class="finish-desc">Soft translucent finish</span>
+                            </span>
+                            <span class="finish-indicator"></span>
+                        </div>
+
+                        <div class="finish-option interactive"
+                             data-name="GRAPHITE" data-color="#2b2b2e" data-metal="0.9" data-rough="0.34" data-clearcoat="0.5" data-opacity="1.0" data-transmission="0.0" data-key="0.95" data-label="SELECT">
+                            <span class="finish-swatch" style="background:#2b2b2e;"></span>
+                            <span class="finish-info">
+                                <span class="finish-name">Graphite</span>
+                                <span class="finish-desc">Dark premium metallic finish</span>
+                            </span>
+                            <span class="finish-indicator"></span>
+                        </div>
+
+                        <div class="finish-option interactive" id="customFinishOption"
+                             data-name="CUSTOM" data-color="#a855f7" data-metal="0.6" data-rough="0.38" data-clearcoat="0.5" data-opacity="1.0" data-transmission="0.0" data-key="1.05" data-label="CHOOSE">
+                            <span class="finish-swatch custom-swatch"></span>
+                            <span class="finish-info">
+                                <span class="finish-name">Custom</span>
+                                <span class="finish-desc">Design your own colorway</span>
+                            </span>
+                            <span class="finish-indicator"></span>
+                        </div>
+                    </div>
+
+                    <div class="config-status-area">
+                        <span class="status-label">Finish</span>
+                        <span class="status-current" id="statusCurrent">Obsidian</span>
+                        <span class="status-arrow" id="statusArrow">→</span>
+                        <span class="status-new" id="statusNew"></span>
+                    </div>
+                </div>
+
+                <div class="config-right" id="bottleStage">
+                    <div class="stage-glow"></div>
+                    <div class="stage-ring ring-outer"></div>
+                    <div class="stage-ring ring-inner"></div>
+                    <div class="stage-hint"><span class="hint-dot"></span>Drag to rotate</div>
+                </div>
+
+                <input type="color" id="customColorInput" value="#a855f7">
+            </div>
+        </section>
+
+        <!-- SCENE 8: INTERACTIVE FAQ -->
+        <section class="section align-right" id="scene-8">
+            <div class="text-content" style="text-align: left; max-width: 580px;">
+                <span class="label">Knowledge Base</span>
+                <h2>Frequently<br><span class="subtitle-grey">Asked.</span></h2>
+                <div class="glass-panel" style="margin-top: 2rem;">
+                    <div class="faq-item active interactive" data-label="READ">
+                        <div class="faq-question">How does the purification work? <span class="faq-icon">+</span></div>
+                        <div class="faq-answer">DRIP utilizes a medical-grade 265nm UV-C LED array housed in the cap. It breaks down the DNA of bacteria and viruses, neutralizing 99.99% of biological contaminants in a 60-second cycle.</div>
+                    </div>
+                    <div class="faq-item interactive" data-label="READ">
+                        <div class="faq-question">Is the bottle dishwasher safe? <span class="faq-icon">+</span></div>
+                        <div class="faq-answer">The stainless steel body is completely dishwasher safe. However, the smart cap containing the electronics and OLED display must be hand-washed.</div>
+                    </div>
+                    <div class="faq-item interactive" data-label="READ">
+                        <div class="faq-question">How is it charged? <span class="faq-icon">+</span></div>
+                        <div class="faq-answer">A universal waterproof USB-C port is located on the collar. A single full charge delivers over 30 days of continuous automated usage.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SCENE 9: FINAL CTA -->
+        <section class="section align-center" id="scene-9" style="min-height: 120vh;">
+            <div class="bg-text">PURE</div>
+            <div class="text-content hero-text" style="max-width: 650px;">
+                <span class="label">Elevate Your Lifestyle</span>
+                <h1>Experience<br><span class="subtitle-grey">Pure Hydration.</span></h1>
+                <p style="margin-bottom: 2.5rem;">Pre-order DRIP today and secure early access to the next generation of smart hydration hardware.</p>
+                <button class="btn-reserve interactive" data-label="PRE-ORDER NOW" style="padding: 1.2rem 3rem; font-size: 0.9rem;">
+                    Pre-Order Now — $129
+                </button>
+            </div>
+        </section>
+
+        <!-- FOOTER -->
+        <footer>
+            <div class="footer-top">
+                <div class="footer-brand">DRIP.</div>
+                <div class="footer-links">
+                    <div class="footer-col">
+                        <h4>Product</h4>
+                        <a href="#" class="interactive">Technology</a>
+                        <a href="#" class="interactive">Design</a>
+                        <a href="#" class="interactive">Specifications</a>
+                    </div>
+                    <div class="footer-col">
+                        <h4>Support</h4>
+                        <a href="#" class="interactive">FAQ</a>
+                        <a href="#" class="interactive">Shipping</a>
+                        <a href="#" class="interactive">Contact</a>
+                    </div>
+                    <div class="footer-col">
+                        <h4>Social</h4>
+                        <a href="#" class="interactive">Instagram</a>
+                        <a href="#" class="interactive">Twitter</a>
+                    </div>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <span>&copy; 2026 DRIP Smart Hydration. All rights reserved.</span>
+                <span>Designed for the Future.</span>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- EXTERNAL LIBRARIES -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/studio-freight/lenis@1.0.19/bundled/lenis.min.js"></script>
+
+    <script>
+        // ==========================================================================
+        // 1. CORE SYSTEM & LENIS INITIALIZATION
+        // ==========================================================================
+        gsap.registerPlugin(ScrollTrigger);
+
+        const lenis = new Lenis({
+            duration: 1.2,
+            easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+            direction: 'vertical',
+            smoothTouch: false,
+            touchMultiplier: 1.8,
+        });
+
+        lenis.on('scroll', (e) => {
+            ScrollTrigger.update();
+            const scrollPercent = (e.scroll / (document.documentElement.scrollHeight - window.innerHeight)) * 100;
+            document.querySelector('.scroll-progress-line').style.width = `${Math.min(100, Math.max(0, scrollPercent))}%`;
+        });
+
+        gsap.ticker.add((time) => lenis.raf(time * 1000));
+        gsap.ticker.lagSmoothing(0);
+
+        // Custom Cursor Logic
+        const cursor = document.querySelector('.cursor');
+        const follower = document.querySelector('.cursor-follower');
+        const cursorLabel = document.querySelector('.cursor-label');
+        let mouseX = window.innerWidth / 2, mouseY = window.innerHeight / 2;
+        let followerX = mouseX, followerY = mouseY;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX; mouseY = e.clientY;
+            cursor.style.left = mouseX + 'px'; cursor.style.top = mouseY + 'px';
+        });
+
+        gsap.ticker.add(() => {
+            followerX += (mouseX - followerX) * 0.18; followerY += (mouseY - followerY) * 0.18;
+            follower.style.left = followerX + 'px'; follower.style.top = followerY + 'px';
+        });
+
+        document.querySelectorAll('.interactive, .swatch, .faq-item, a').forEach(el => {
+            el.addEventListener('mouseenter', () => {
+                cursor.classList.add('active'); follower.classList.add('active');
+                if (el.dataset.label) cursorLabel.textContent = el.dataset.label;
+            });
+            el.addEventListener('mouseleave', () => {
+                cursor.classList.remove('active'); follower.classList.remove('active');
+                cursorLabel.textContent = '';
+            });
+        });
+
+        // FAQ Interactive Logic
+        document.querySelectorAll('.faq-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const isActive = item.classList.contains('active');
+                document.querySelectorAll('.faq-item').forEach(i => i.classList.remove('active'));
+                if (!isActive) item.classList.add('active');
+            });
+        });
+
+        // ==========================================================================
+        // 2. THREE.JS SCENE SETUP & STUDIO LIGHTING
+        // ==========================================================================
+        const container = document.getElementById('webgl-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x030303, 0.018);
+
+        const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 16);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.physicallyCorrectLights = true;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.25;
+        container.appendChild(renderer.domElement);
+
+        // Interactive OrbitControls
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enabled = false; controls.enableDamping = true; controls.dampingFactor = 0.05;
+        controls.enablePan = false; controls.minDistance = 8; controls.maxDistance = 25;
+
+        // Studio Lighting
+        scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 4.5); keyLight.position.set(-6, 6, 6); scene.add(keyLight);
+        const rimLight = new THREE.DirectionalLight(0xffffff, 6.0); rimLight.position.set(6, 6, -6); scene.add(rimLight);
+        const fillLight = new THREE.DirectionalLight(0xffffff, 1.5); fillLight.position.set(0, -2, 6); scene.add(fillLight);
+        const topLight = new THREE.DirectionalLight(0xffffff, 3.8); topLight.position.set(0, 14, 0); scene.add(topLight);
+        
+        // Dynamic Internal UV Lights
+        const uvInnerLight = new THREE.PointLight(0xa855f7, 0, 12); scene.add(uvInnerLight);
+
+        // ==========================================================================
+        // 3. PROCEDURAL TEXTURES & PBR MATERIALS
+        // ==========================================================================
+        // NOTE: this canvas is used as a multiply `map` on the bottle-body material.
+        // It must stay light/near-white so it doesn't crush the selected finish color
+        // down to black — only the subtle contrast between the two tones should show,
+        // giving a faint engraved-logo effect while the true finish color shows through.
+        const logoCanvas = document.createElement('canvas'); logoCanvas.width = 2048; logoCanvas.height = 2048;
+        const ctx = logoCanvas.getContext('2d'); ctx.fillStyle = '#f2f2f3'; ctx.fillRect(0, 0, 2048, 2048);
+        ctx.save(); ctx.translate(1024, 1024); ctx.rotate(-Math.PI / 2);
+        ctx.font = 'bold 260px "Space Grotesk", sans-serif'; ctx.fillStyle = '#cfcfd2';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('DRIP', 0, 0); ctx.restore();
+        const logoTexture = new THREE.CanvasTexture(logoCanvas); logoTexture.encoding = THREE.sRGBEncoding;
+
+        const uiCanvas = document.createElement('canvas'); uiCanvas.width = 512; uiCanvas.height = 512;
+        const uiCtx = uiCanvas.getContext('2d'); uiCtx.fillStyle = '#040404'; uiCtx.fillRect(0, 0, 512, 512);
+        uiCtx.strokeStyle = '#a855f7'; uiCtx.lineWidth = 12; uiCtx.lineCap = 'round'; uiCtx.beginPath();
+        uiCtx.arc(256, 256, 160, -Math.PI / 2, Math.PI * 0.85); uiCtx.stroke();
+        uiCtx.font = 'bold 80px "Space Grotesk", sans-serif'; uiCtx.fillStyle = '#ffffff'; uiCtx.textAlign = 'center'; uiCtx.textBaseline = 'middle'; uiCtx.fillText('99%', 256, 256);
+        const uiTexture = new THREE.CanvasTexture(uiCanvas); uiTexture.encoding = THREE.sRGBEncoding;
+
+        const uvDiscCanvas = document.createElement('canvas'); uvDiscCanvas.width = 512; uvDiscCanvas.height = 512;
+        const discCtx = uvDiscCanvas.getContext('2d'); discCtx.fillStyle = '#050505'; discCtx.fillRect(0, 0, 512, 512);
+        discCtx.lineWidth = 28; discCtx.strokeStyle = '#a855f7'; discCtx.beginPath(); discCtx.arc(256, 256, 175, 0, Math.PI * 2); discCtx.stroke();
+        const uvDiscTexture = new THREE.CanvasTexture(uvDiscCanvas); uvDiscTexture.encoding = THREE.sRGBEncoding;
+
+        // Body & cap share the same finish system, so both are built with the full
+        // set of physical uniforms (opacity/transmission included) up front — this
+        // lets applyFinish() smoothly animate every finish, including a real
+        // translucent Frost look, without any material rebuild/needsUpdate later.
+        const matteBlackBodyMat = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, metalness: 0.8, roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.25, map: logoTexture, transparent: true, opacity: 1.0, transmission: 0.0, thickness: 0.6, ior: 1.4 });
+        const pureBlackSiliconeMat = new THREE.MeshPhysicalMaterial({ color: 0x050505, metalness: 0.2, roughness: 0.85 });
+        const capBodyMat = new THREE.MeshPhysicalMaterial({ color: 0x070708, metalness: 0.85, roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.2, transparent: true, opacity: 1.0, transmission: 0.0, thickness: 0.5, ior: 1.4 });
+        const silverChromeTrimMat = new THREE.MeshPhysicalMaterial({ color: 0xf0f0f5, metalness: 1.0, roughness: 0.08, clearcoat: 1.0 });
+        const uvGlowMat = new THREE.MeshBasicMaterial({ color: 0xa855f7 });
+
+        // ==========================================================================
+        // 4. PRECISION 3D BOTTLE ARCHITECTURE
+        // ==========================================================================
+        const globalGroup = new THREE.Group(); scene.add(globalGroup);
+        const radius = 1.6; const bodyHeight = 7.8;
+
+        // Assembly Groups (For Exploded Views)
+        const baseGroup = new THREE.Group(); globalGroup.add(baseGroup);
+        const bodyGroup = new THREE.Group(); globalGroup.add(bodyGroup);
+        const collarGroup = new THREE.Group(); globalGroup.add(collarGroup);
+        const capGroup = new THREE.Group(); globalGroup.add(capGroup);
+
+        // Body & Base
+        const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, bodyHeight, 64), matteBlackBodyMat);
+        bodyMesh.position.y = -bodyHeight / 2 + 1.8; bodyGroup.add(bodyMesh);
+        const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.02, radius - 0.02, 0.4, 64), pureBlackSiliconeMat);
+        baseMesh.position.y = bodyMesh.position.y - bodyHeight / 2 - 0.2; baseGroup.add(baseMesh);
+
+        // Collar & Neck
+        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.12, radius, 0.6, 64), matteBlackBodyMat);
+        neckMesh.position.y = bodyMesh.position.y + bodyHeight / 2 + 0.3; collarGroup.add(neckMesh);
+        const collarMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.1, radius - 0.1, 0.2, 64), silverChromeTrimMat);
+        collarMesh.position.y = neckMesh.position.y + 0.4; collarGroup.add(collarMesh);
+        const lipMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.18, radius - 0.18, 0.18, 64), silverChromeTrimMat);
+        lipMesh.position.y = collarMesh.position.y + 0.15; collarGroup.add(lipMesh);
+        const interiorMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius - 0.28, radius - 0.28, 0.1, 64), new THREE.MeshBasicMaterial({ color: 0x010101 }));
+        interiorMesh.position.y = lipMesh.position.y + 0.06; collarGroup.add(interiorMesh);
+
+        // Independent Cap Assembly
+        const CLOSED_CAP_Y = 2.65; capGroup.position.set(0, CLOSED_CAP_Y, 0);
+        const capShellMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius - 0.05, 1.8, 64), capBodyMat);
+        capShellMesh.position.y = 0.9; capGroup.add(capShellMesh);
+        const capRimMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.01, radius - 0.04, 0.1, 64), silverChromeTrimMat);
+        capRimMesh.position.y = 0.05; capGroup.add(capRimMesh);
+        const screenMesh = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.1, 64), new THREE.MeshBasicMaterial({ map: uiTexture }));
+        screenMesh.rotation.x = -Math.PI / 2; screenMesh.position.y = 1.81; screenMesh.rotation.z = Math.PI / 2; capGroup.add(screenMesh);
+        const capUndersideMat = new THREE.MeshStandardMaterial({ map: uvDiscTexture, emissive: 0xa855f7, emissiveIntensity: 0.2, roughness: 0.2 });
+        const capUndersideMesh = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.18, 64), capUndersideMat);
+        capUndersideMesh.rotation.x = Math.PI / 2; capUndersideMesh.position.y = 0.01; capGroup.add(capUndersideMesh);
+
+        // Internal UV Tech Rings
+        const interiorGroup = new THREE.Group(); interiorGroup.position.y = CLOSED_CAP_Y; globalGroup.add(interiorGroup);
+        const uvRings = [];
+        for(let i = 0; i < 3; i++) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.45 - (i * 0.16), 0.035, 16, 64), uvGlowMat);
+            ring.rotation.x = Math.PI / 2; ring.position.y = 0.1; ring.scale.set(0.001, 0.001, 0.001);
+            interiorGroup.add(ring); uvRings.push(ring);
+        }
+
+        // Lighting Projection & Shadows for Cap Lift
+        uvInnerLight.position.set(0, CLOSED_CAP_Y + 0.4, 0);
+        const capSpotLight = new THREE.SpotLight(0xa855f7, 0, 10, Math.PI / 3, 0.4, 1); capSpotLight.position.set(0, 0, 0); capSpotLight.target = lipMesh; capGroup.add(capSpotLight);
+        const shadowDiscMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.0 });
+        const shadowDiscMesh = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.1, 64), shadowDiscMat);
+        shadowDiscMesh.rotation.x = -Math.PI / 2; shadowDiscMesh.position.y = lipMesh.position.y + 0.08; globalGroup.add(shadowDiscMesh);
+
+        // Particles
+        const particleMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.03, transparent: true, opacity: 0, blending: THREE.AdditiveBlending });
+        const particles = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3000).map(() => (Math.random() - 0.5) * 18), 3)), particleMat);
+        particles.position.y = CLOSED_CAP_Y; scene.add(particles);
+
+        globalGroup.rotation.set(-0.35, -0.6, 0); globalGroup.position.set(1.5, -0.8, 0);
+
+        // ==========================================================================
+        // 5. CONFIGURATOR & INTERACTIVE UI LOGIC
+        // ==========================================================================
+        const statusCurrent = document.getElementById('statusCurrent');
+        const statusArrow = document.getElementById('statusArrow');
+        const statusNew = document.getElementById('statusNew');
+        const customColorInput = document.getElementById('customColorInput');
+        const customFinishOption = document.getElementById('customFinishOption');
+        let currentFinishName = 'Obsidian';
+
+        // Every material that makes up the visible bottle BODY (shell + neck share
+        // matteBlackBodyMat; the silicone foot gets a tinted-to-match version of the
+        // same color so the whole product reads as one finish top to bottom). The
+        // cap is included too, but it is never the sole target of a finish change.
+        function applyFinish(option, { silent = false } = {}) {
+            const name = option.dataset.name;
+            const color = new THREE.Color(option.dataset.color);
+            const metal = parseFloat(option.dataset.metal);
+            const rough = parseFloat(option.dataset.rough);
+            const clearcoat = parseFloat(option.dataset.clearcoat);
+            const opacity = parseFloat(option.dataset.opacity) || 1.0;
+            const transmission = parseFloat(option.dataset.transmission) || 0.0;
+            const keyMult = parseFloat(option.dataset.key) || 1.0;
+            const baseTint = color.clone().multiplyScalar(0.32); // darker, rubber-like echo of the chosen finish
+
+            document.querySelectorAll('.finish-option').forEach(o => o.classList.remove('active'));
+            option.classList.add('active');
+
+            // Smooth premium material transition across the ENTIRE bottle body:
+            // main shell + neck (matteBlackBodyMat), cap (capBodyMat), and the
+            // silicone base (tinted to match) — color, metalness, roughness,
+            // clearcoat, opacity and transmission all animate together.
+            gsap.to(matteBlackBodyMat.color, { r: color.r, g: color.g, b: color.b, duration: 1.1, ease: 'power2.inOut' });
+            gsap.to(matteBlackBodyMat, { metalness: metal, roughness: rough, clearcoat: clearcoat, opacity: opacity, transmission: transmission, duration: 1.1, ease: 'power2.inOut' });
+            gsap.to(capBodyMat.color, { r: color.r, g: color.g, b: color.b, duration: 1.1, ease: 'power2.inOut' });
+            gsap.to(capBodyMat, { metalness: metal, roughness: rough, clearcoat: clearcoat, opacity: opacity, transmission: transmission, duration: 1.1, ease: 'power2.inOut' });
+            gsap.to(pureBlackSiliconeMat.color, { r: baseTint.r, g: baseTint.g, b: baseTint.b, duration: 1.1, ease: 'power2.inOut' });
+
+            // Lighting subtly adapts to the selected finish
+            gsap.to(keyLight, { intensity: 4.5 * keyMult, duration: 1.1, ease: 'power2.inOut' });
+            gsap.to(renderer, { toneMappingExposure: 1.25 * (0.94 + (keyMult - 1) * 0.6), duration: 1.1, ease: 'power2.inOut' });
+
+            // Status pill: CURRENT -> NEW transition
+            if (!silent && name.charAt(0).toUpperCase() + name.slice(1).toLowerCase() !== currentFinishName) {
+                statusNew.textContent = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+                statusArrow.classList.add('show'); statusNew.classList.add('show');
+                gsap.delayedCall(1.3, () => {
+                    statusCurrent.textContent = statusNew.textContent;
+                    currentFinishName = statusNew.textContent;
+                    statusArrow.classList.remove('show'); statusNew.classList.remove('show');
+                });
+            }
+
+            // A gentle reveal rotation so the new finish catches the light
+            if (!silent) gsap.to(globalGroup.rotation, { y: '+=0.35', duration: 1.0, ease: 'power2.out' });
+        }
+
+        document.querySelectorAll('.finish-option').forEach(option => {
+            option.addEventListener('click', () => {
+                if (option === customFinishOption) {
+                    customColorInput.click();
+                    applyFinish(option);
+                    return;
+                }
+                applyFinish(option);
+            });
+        });
+
+        customColorInput.addEventListener('input', (e) => {
+            customFinishOption.dataset.color = e.target.value;
+            customFinishOption.querySelector('.finish-swatch').style.background = e.target.value;
+            if (customFinishOption.classList.contains('active')) applyFinish(customFinishOption, { silent: true });
+        });
+
+        // Staggered reveal of finish options as the configurator enters view
+        ScrollTrigger.create({
+            trigger: '#scene-7', start: 'top 75%', end: 'bottom 25%',
+            onEnter: () => {
+                gsap.to('.finish-option', { opacity: 1, y: 0, duration: 0.9, stagger: 0.09, ease: 'power3.out' });
+                document.getElementById('bottleStage').classList.add('stage-active');
+            },
+            onLeaveBack: () => {
+                gsap.to('.finish-option', { opacity: 0, y: 18, duration: 0.5, stagger: 0.04, ease: 'power2.in' });
+                document.getElementById('bottleStage').classList.remove('stage-active');
+            }
+        });
+
+        // ==========================================================================
+        // 5b. RIGHT-SIDE BOTTLE STAGE — HOVER TILT & DRAG-TO-ROTATE INSPECTION
+        // ==========================================================================
+        const bottleStage = document.getElementById('bottleStage');
+        let inConfiguratorZone = false;
+        ScrollTrigger.create({
+            trigger: '#scene-7', start: 'top center', end: 'bottom center',
+            onEnter: () => inConfiguratorZone = true,
+            onEnterBack: () => inConfiguratorZone = true,
+            onLeave: () => { inConfiguratorZone = false; stageHoverX = 0; stageHoverY = 0; stageTiltX = 0; stageTiltZ = 0; },
+            onLeaveBack: () => { inConfiguratorZone = false; stageHoverX = 0; stageHoverY = 0; stageTiltX = 0; stageTiltZ = 0; },
+        });
+
+        let stageHoverX = 0, stageHoverY = 0; // target parallax tilt (normalized -1..1)
+        let stageTiltX = 0, stageTiltZ = 0;   // smoothed tilt actually applied
+        let isDraggingStage = false;
+        let dragLastX = 0;
+        const BASE_ROT_X = 0.1; // matches globalGroup.rotation.x during scenes 4-8
+
+        bottleStage.addEventListener('pointermove', (e) => {
+            const rect = bottleStage.getBoundingClientRect();
+            stageHoverX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+            stageHoverY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        });
+        bottleStage.addEventListener('pointerleave', () => { stageHoverX = 0; stageHoverY = 0; });
+
+        bottleStage.addEventListener('pointerdown', (e) => {
+            if (!inConfiguratorZone) return;
+            isDraggingStage = true; dragLastX = e.clientX;
+            bottleStage.classList.add('dragging');
+            bottleStage.setPointerCapture(e.pointerId);
+            lenis.stop(); // pause page-scroll driven rotation while manually inspecting
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!isDraggingStage) return;
+            const deltaX = e.clientX - dragLastX; dragLastX = e.clientX;
+            globalGroup.rotation.y += deltaX * 0.012;
+        });
+        function endStageDrag() {
+            if (!isDraggingStage) return;
+            isDraggingStage = false;
+            bottleStage.classList.remove('dragging');
+            lenis.start();
+        }
+        window.addEventListener('pointerup', endStageDrag);
+        window.addEventListener('pointercancel', endStageDrag);
+
+        let isInteractive = false;
+        let savedState = { pos: new THREE.Vector3(), rot: new THREE.Euler() };
+
+        document.getElementById('interactiveToggle').addEventListener('click', () => {
+            isInteractive = !isInteractive;
+            const btnText = document.getElementById('interactiveText');
+            const indicator = document.querySelector('.ui-indicator');
+            const progress = document.querySelector('.scroll-progress-line');
+            
+            if (isInteractive) {
+                lenis.stop(); progress.style.opacity = '0';
+                document.getElementById('webgl-container').classList.add('interactive-mode');
+                btnText.textContent = "RESUME FILM"; indicator.style.background = "#ff4444";
+                
+                savedState.pos.copy(globalGroup.position); savedState.rot.copy(globalGroup.rotation);
+                gsap.to(camera.position, { x: 0, y: 0, z: 18, duration: 1.5, ease: 'power3.inOut' });
+                gsap.to(globalGroup.position, { x: 0, y: -2, z: 0, duration: 1.5, ease: 'power3.inOut' });
+                gsap.to(globalGroup.rotation, { x: 0.1, y: 0, z: 0, duration: 1.5, ease: 'power3.inOut', onComplete: () => {
+                    controls.enabled = true; controls.target.copy(globalGroup.position);
+                }});
+            } else {
+                controls.enabled = false; progress.style.opacity = '1';
+                document.getElementById('webgl-container').classList.remove('interactive-mode');
+                btnText.textContent = "3D INSPECT"; indicator.style.background = "var(--accent-purple)";
+                
+                gsap.to(camera.position, { x: 0, y: 0, z: 16, duration: 1.5, ease: 'power3.inOut' });
+                gsap.to(globalGroup.position, { x: savedState.pos.x, y: savedState.pos.y, z: savedState.pos.z, duration: 1.5, ease: 'power3.inOut' });
+                gsap.to(globalGroup.rotation, { x: savedState.rot.x, y: savedState.rot.y, z: savedState.rot.z, duration: 1.5, ease: 'power3.inOut', onComplete: () => lenis.start() });
+            }
+        });
+
+        // ==========================================================================
+        // 6. GSAP CINEMATIC SCROLL TIMELINE
+        // ==========================================================================
+        const introTl = gsap.timeline();
+        introTl.to('.loader-bar', { width: '100%', duration: 1.4, ease: 'power3.inOut' })
+               .to('.loader-progress', { textContent: '100%', duration: 1.4, snap: { textContent: 1 }, ease: 'power3.inOut' }, '<')
+               .to('.loader', { opacity: 0, duration: 0.8, ease: 'power2.inOut', onComplete: () => document.querySelector('.loader').style.display = 'none' })
+               .fromTo(globalGroup.position, { y: -14 }, { y: -0.8, duration: 1.8, ease: 'power3.out' }, '-=0.4')
+               .from('.hero-text h1', { opacity: 0, y: 40, duration: 1, ease: 'power2.out' }, '-=1')
+               .from('.hero-text p, .scroll-indicator', { opacity: 0, duration: 1 }, '-=0.6');
+
+        const masterTl = gsap.timeline({ scrollTrigger: { trigger: '.main-wrapper', start: 'top top', end: 'bottom bottom', scrub: 1.2 } });
+
+        const createTextReveal = (sceneId) => {
+            gsap.to(`${sceneId} .text-content`, { opacity: 1, y: 0, duration: 1, scrollTrigger: { trigger: sceneId, start: 'top center', end: 'bottom center', toggleActions: 'play reverse play reverse' } });
+        };
+        ['#scene-2', '#scene-3', '#scene-4', '#scene-5', '#scene-6', '#scene-7', '#scene-8', '#scene-9'].forEach(createTextReveal);
+        gsap.set('.text-content:not(.hero-text)', { opacity: 0, y: 40 });
+
+        // S1 -> S2 (Design Rotate Upright)
+        masterTl.to(globalGroup.rotation, { x: 0, z: 0, y: Math.PI / 2, ease: 'power2.inOut' }, 0)
+                .to(globalGroup.position, { x: 0, y: -2.0, ease: 'power2.inOut' }, 0)
+                .to('.hero-text', { opacity: 0, y: -40 }, 0);
+
+        // S2 -> S3 (Specs Side Zoom)
+        masterTl.to(camera.position, { z: 13, y: 1.5, ease: 'power1.inOut' }, 1)
+                .to(globalGroup.rotation, { y: Math.PI * 1.5, ease: 'power1.inOut' }, 1)
+                .to(globalGroup.position, { x: -2.5, ease: 'power1.inOut' }, 1);
+
+        // S3 -> S4 (Exploded View Deconstruction)
+        masterTl.to(globalGroup.position, { x: 0, y: -4, ease: 'power2.inOut' }, 2)
+                .to(globalGroup.rotation, { y: Math.PI * 2.2, x: 0.1, ease: 'power2.inOut' }, 2)
+                .to(camera.position, { z: 19, y: 2, ease: 'power2.inOut' }, 2)
+                // Component Separation Vertical Offsets
+                .to(capGroup.position, { y: CLOSED_CAP_Y + 5.5, ease: 'power2.inOut' }, 2)
+                .to(interiorGroup.position, { y: CLOSED_CAP_Y + 3.5, ease: 'power2.inOut' }, 2)
+                .to(collarGroup.position, { y: 2, ease: 'power2.inOut' }, 2)
+                .to(baseGroup.position, { y: -2, ease: 'power2.inOut' }, 2)
+                .to('.tech-label', { opacity: 1, stagger: 0.1, ease: 'power1.inOut' }, 2.2);
+
+        // S4 -> S5 (Reassemble & Signature Vertical Cap Lift + UV Activation)
+        const OPEN_CAP_Y = 6.8;
+        masterTl.to('.tech-label', { opacity: 0, ease: 'power1.inOut' }, 3)
+                .to([capGroup.position, interiorGroup.position], { y: CLOSED_CAP_Y, ease: 'power2.inOut' }, 3)
+                .to([collarGroup.position, baseGroup.position], { y: 0, ease: 'power2.inOut' }, 3)
+                
+                // Position Camera and Bottle for Cap Focus
+                .to(camera.position, { z: 9.2, y: 4.2, ease: 'power2.inOut' }, 3)
+                .to(globalGroup.rotation, { x: 0.1, y: Math.PI * 4, ease: 'power2.inOut' }, 3)
+                .to(globalGroup.position, { x: 2.2, y: -3.0, ease: 'power2.inOut' }, 3)
+                .to(particleMat, { opacity: 0.4, ease: 'power1.inOut' }, 3)
+
+                // The Perfect Cap Lift Sequence
+                .to(capGroup.position, { y: OPEN_CAP_Y, ease: 'power2.inOut', duration: 1.2 }, 3.5)
+                .to(shadowDiscMat, { opacity: 0.45, ease: 'power2.inOut' }, 3.5)
+                .to(capUndersideMat, { emissiveIntensity: 1.8, ease: 'power2.inOut' }, 3.5)
+                .to(uvInnerLight, { intensity: 9, ease: 'power2.inOut' }, 3.6)
+                .to(capSpotLight, { intensity: 7, ease: 'power2.inOut' }, 3.6);
+
+        uvRings.forEach((ring, index) => {
+            masterTl.to(ring.scale, { x: 1, y: 1, z: 1, ease: 'back.out(1.2)' }, 3.6 + (index * 0.08))
+                    .to(ring.position, { y: 0.8 + (index * 0.7), ease: 'power2.out' }, 3.6 + (index * 0.08));
+        });
+
+        // S5 -> S6 (Performance - Maintain Open State & Rotate)
+        masterTl.to(camera.position, { z: 12, y: 2.5, ease: 'power2.inOut' }, 4.5)
+                .to(globalGroup.position, { x: -2.5, y: -2, ease: 'power2.inOut' }, 4.5)
+                .to(globalGroup.rotation, { y: Math.PI * 4.4, ease: 'power2.inOut' }, 4.5);
+
+        // S6 -> S7 (Configurator - Close Cap Sequence)
+        masterTl.to(capGroup.position, { y: CLOSED_CAP_Y, ease: 'power2.inOut' }, 5.5)
+                .to([shadowDiscMat, capUndersideMat], { opacity: 0, emissiveIntensity: 0.2, ease: 'power2.inOut' }, 5.5)
+                .to([uvInnerLight, capSpotLight], { intensity: 0, ease: 'power2.inOut' }, 5.5)
+                .to(particleMat, { opacity: 0, ease: 'power1.inOut' }, 5.5);
+        
+        uvRings.forEach((ring) => masterTl.to(ring.scale, { x: 0.001, y: 0.001, z: 0.001, ease: 'power2.in' }, 5.5));
+        
+        masterTl.to(camera.position, { z: 11.5, y: 0.6, ease: 'power2.inOut' }, 5.5)
+                .to(globalGroup.position, { x: 3.4, y: -1.4, ease: 'power2.inOut' }, 5.5)
+                .to(globalGroup.rotation, { y: Math.PI * 4.9, ease: 'power2.inOut' }, 5.5);
+
+        // S7 -> S8 (FAQ)
+        masterTl.to(camera.position, { z: 15, ease: 'power2.inOut' }, 6.5)
+                .to(globalGroup.position, { x: -2.5, ease: 'power2.inOut' }, 6.5)
+                .to(globalGroup.rotation, { y: Math.PI * 5.4, ease: 'power2.inOut' }, 6.5);
+
+        // S8 -> S9 (Final Cinematic Hero Pose)
+        masterTl.to(camera.position, { z: 15, y: 0, ease: 'power2.inOut' }, 7.5)
+                .to(globalGroup.position, { x: 0, y: -0.5, ease: 'power2.inOut' }, 7.5)
+                .to(globalGroup.rotation, { x: -0.2, z: -0.1, y: Math.PI * 7, ease: 'power2.inOut' }, 7.5);
+
+        // ==========================================================================
+        // 7. RENDER LOOP & RESIZE HANDLER
+        // ==========================================================================
+        const clock = new THREE.Clock();
+        function animate() {
+            const time = clock.getElapsedTime();
+            
+            if (!isInteractive) {
+                globalGroup.position.y += Math.sin(time * 1.5) * 0.0008; // Gentle floating
+            } else {
+                controls.update();
+            }
+
+            // Configurator stage: subtle reactive tilt while hovering, idle otherwise
+            if (inConfiguratorZone && !isInteractive) {
+                const targetTiltZ = isDraggingStage ? 0 : stageHoverX * -0.05;
+                const targetTiltX = isDraggingStage ? BASE_ROT_X : BASE_ROT_X + stageHoverY * 0.04;
+                stageTiltZ += (targetTiltZ - stageTiltZ) * 0.06;
+                stageTiltX += (targetTiltX - stageTiltX) * 0.06;
+                globalGroup.rotation.z = stageTiltZ;
+                globalGroup.rotation.x = stageTiltX;
+            }
+
+            if (particleMat.opacity > 0) particles.rotation.y = time * 0.05;
+
+            uvRings.forEach((ring, index) => {
+                if (ring.scale.x > 0.3) ring.rotation.z = time * (1.2 + index * 0.3);
+            });
+
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
